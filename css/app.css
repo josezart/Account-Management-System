@@ -212,7 +212,7 @@ h1 .health { font-size: 13px; }
 .ws-dot.warn::before { background: #f59e0b; } .ws-dot.accent::before { background: var(--accent); } .ws-dot.muted::before { background: #d1d5db; } .ws-dot.free::before { background: #fff; border: 1px dashed #9ca3af; }
 .ws-table-wrap { overflow-x: auto; }
 .ws-table { border-collapse: separate; border-spacing: 2px; font-size: 12px; }
-.ws-table th.rot { height: 120px; vertical-align: bottom; padding: 0; width: 32px; }
+.ws-table th.rot { height: 150px; vertical-align: bottom; padding: 0; width: 32px; }
 .ws-table th.rot span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-weight: 600; color: var(--muted); padding: 4px 0; }
 .ws-table td { padding: 5px 8px; white-space: nowrap; }
 .ws-table td.ws { width: 32px; text-align: center; font-weight: 700; cursor: pointer; border-radius: 4px; background: #fafafa; border: 1px dashed #e5e7eb; }
@@ -371,3 +371,18 @@ td.ws.muted2, .ws-cell.muted2 { background: #f9fafb; color: #6b7280; border-styl
 .unit-card .inherited { opacity: .75; }
 .ws-cell.ok2, td.ws.ok2 { background: #eef7f0; color: #3f8f55; border: 1px dashed #9fd3ae; }
 .ws-dot.ok2::before { background: #fff; border: 2px solid #3f8f55; }
+
+/* matriz de whitespace: principais × portfólio completo */
+.ws-toggle { gap: 10px; align-items: center; margin-bottom: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg .btn { border: 0; border-radius: 0; }
+.seg .btn.on { background: var(--accent); color: #fff; }
+.ws-table tr.grp th.grp-h { font-size: 10.5px; font-weight: 700; color: var(--accent-strong); text-align: left; padding: 2px 4px; border-bottom: 2px solid var(--accent-soft); white-space: nowrap; }
+.ws-table tr.grp th.grp-h span { display: block; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ws-table th.rot.ext span { font-weight: 500; }
+.ws-table.full th.rot { height: 170px; width: 26px; }
+.ws-table.full td.ws { width: 26px; }
+.ws-table td.ws.others { color: var(--muted); font-weight: 600; border-style: dotted; }
+.ws-table td.ws.others.has { color: var(--accent); background: var(--accent-soft); border-style: solid; border-color: transparent; }
+.ws-table tbody td:first-child { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.ws-table tr.grp th { padding-top: 4px; }

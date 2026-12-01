@@ -1,7 +1,7 @@
 import { store, all, get, patch, upsert } from '../store.js';
 import { h, table, openForm, healthBadge, badge, stageBadge, engagementDots, tabs, section, btn, kpi, copyText, dueBadge, toast, unitLabel } from '../ui.js';
 import { accountStats, whitespaceRow, unitWhitespace, contactName, unitName, meddicScore, HEALTH_LABEL, childrenOf, familyIds, accPath, suggestSolutions, quarterKey, isOpenPre, isLight, unitInherited, unitTriggers } from '../engine.js';
-import { FAMILIES, ENUMS } from '../schema.js';
+import { FAMILIES, CORE_FAMILIES, ENUMS } from '../schema.js';
 import { fmt, today, daysBetween } from '../util.js';
 import { go, setParam, quickLog, quickTask, reportText } from '../main.js';
 import { miniMap } from './map.js';
@@ -390,22 +390,50 @@ export function cycleWs(coll, rec, key) {
   else delete ws[key];
   patch(coll, rec.id, { whitespace: ws });
 }
+// Visão da matriz: principais (8 colunas) ou portfólio completo, lembrada por navegador.
+const WS_VIEW_KEY = 'ams.wsView';
+const wsFull = () => { try { return localStorage.getItem(WS_VIEW_KEY) === 'full'; } catch { return false; } };
 export function wsMatrix(rows) {
-  const totals = Object.fromEntries(FAMILIES.map((f) => [f.key, 0]));
-  rows.forEach((r) => FAMILIES.forEach((f) => (!r.row[f.key] || r.row[f.key].state === 'expired') && totals[f.key]++));
-  return h('div', null,
-    h('div', { class: 'ws-table-wrap' }, h('table', { class: 'ws-table' },
-      h('thead', null, h('tr', null, h('th', null, ''), FAMILIES.map((f) => h('th', { class: 'rot' }, h('span', null, f.label))))),
-      h('tbody', null, rows.map((r) => h('tr', null,
-        h('td', null, r.href ? h('a', { href: r.href, class: 'link' }, r.label) : r.label),
-        FAMILIES.map((f) => {
-          const c = r.row[f.key];
-          const [label, cls, ab] = c ? WS_STATES[c.state] : ['', 'free', ''];
-          const clickable = !c || c.manual || c.state === 'expired';
-          return h('td', { class: `ws ${cls}`, title: `${f.label}: ${label || 'Livre'}`, onclick: () => clickable && r.onCycle(f.key) }, ab);
-        }))),
-        rows.length > 1 ? h('tr', { class: 'tot' }, h('td', null, 'Livres'), FAMILIES.map((f) => h('td', null, totals[f.key]))) : null))),
-    h('div', { class: 'legend' }, Object.values(WS_STATES).map(([l, c, ab]) => h('span', { class: 'ws-dot ' + c }, `${ab} ${l}`)), h('span', { class: 'ws-dot free' }, 'vazio = livre')));
+  const holder = h('div', null);
+  const draw = () => {
+    const full = wsFull();
+    const cols = full ? FAMILIES : CORE_FAMILIES;
+    const ext = FAMILIES.filter((f) => !f.core);
+    const occ = (c) => c && c.state !== 'expired' && c.state !== 'sem fit';
+    const totals = Object.fromEntries(cols.map((f) => [f.key, 0]));
+    rows.forEach((r) => cols.forEach((f) => (!r.row[f.key] || r.row[f.key].state === 'expired') && totals[f.key]++));
+    const groups = [];
+    cols.forEach((f) => { const g = groups.at(-1); if (g && g.name === f.group) g.n++; else groups.push({ name: f.group, n: 1 }); });
+    const cell = (r, f) => {
+      const c = r.row[f.key];
+      const [label, cls, ab] = c ? WS_STATES[c.state] : ['', 'free', ''];
+      const clickable = !c || c.manual || c.state === 'expired';
+      return h('td', { class: `ws ${cls}${f.core ? '' : ' ext'}`, title: `${f.label}: ${label || 'Livre'}`, onclick: () => clickable && r.onCycle(f.key) }, ab);
+    };
+    const others = (r) => {
+      const n = ext.filter((f) => occ(r.row[f.key])).length;
+      const names = ext.filter((f) => occ(r.row[f.key])).map((f) => f.label).join(', ');
+      return h('td', { class: 'ws others' + (n ? ' has' : ''), title: n ? `Outros produtos: ${names}` : 'Nenhum produto fora das colunas principais', onclick: () => { try { localStorage.setItem(WS_VIEW_KEY, 'full'); } catch {} draw(); } }, n ? '+' + n : '');
+    };
+    holder.replaceChildren(
+      h('div', { class: 'toolbar ws-toggle' },
+        h('div', { class: 'seg' },
+          h('button', { class: 'btn tiny' + (full ? ' ghost' : ' on'), onclick: () => { try { localStorage.setItem(WS_VIEW_KEY, 'core'); } catch {} draw(); } }, `Principais (${CORE_FAMILIES.length})`),
+          h('button', { class: 'btn tiny' + (full ? ' on' : ' ghost'), onclick: () => { try { localStorage.setItem(WS_VIEW_KEY, 'full'); } catch {} draw(); } }, `Portfólio completo (${FAMILIES.length})`)),
+        h('small', { class: 'muted' }, full ? 'agrupado como no portfólio Ansys; semicondutores ficam fora' : '“Outros” conta produtos fora das colunas principais — clique para abrir o portfólio completo')),
+      h('div', { class: 'ws-table-wrap' }, h('table', { class: 'ws-table' + (full ? ' full' : '') },
+        h('thead', null,
+          full ? h('tr', { class: 'grp' }, h('th', null, ''), groups.map((g) => h('th', { colspan: g.n, class: 'grp-h' }, h('span', null, g.name)))) : null,
+          h('tr', null, h('th', null, ''), cols.map((f) => h('th', { class: 'rot' + (f.core ? '' : ' ext') }, h('span', null, f.label))), full ? null : h('th', { class: 'rot' }, h('span', null, 'Outros')))),
+        h('tbody', null, rows.map((r) => h('tr', null,
+          h('td', null, r.href ? h('a', { href: r.href, class: 'link' }, r.label) : r.label),
+          cols.map((f) => cell(r, f)),
+          full ? null : others(r))),
+          rows.length > 1 ? h('tr', { class: 'tot' }, h('td', null, 'Livres'), cols.map((f) => h('td', null, totals[f.key])), full ? null : h('td', null, '')) : null))),
+      h('div', { class: 'legend' }, Object.values(WS_STATES).map(([l, c, ab]) => h('span', { class: 'ws-dot ' + c }, `${ab} ${l}`)), h('span', { class: 'ws-dot free' }, 'vazio = livre')));
+  };
+  draw();
+  return holder;
 }
 
 // ---- Histórico (linha do tempo)
@@ -491,7 +519,7 @@ function briefing(a, s) {
   const ints = db.interactions.filter((i) => s.ids.has(i.accountId)).sort((x, y) => (y.date || '').localeCompare(x.date || '')).slice(0, 5);
   const pool = db.techPool.filter((p) => s.ids.has(p.accountId) && ['Ativa', 'Solicitada'].includes(p.status));
   const ws = whitespaceRow(a);
-  const free = FAMILIES.filter((f) => !ws[f.key] || ['potencial', 'expired'].includes(ws[f.key].state)).map((f) => f.label);
+  const free = CORE_FAMILIES.filter((f) => !ws[f.key] || ['potencial', 'expired'].includes(ws[f.key].state)).map((f) => f.label);
   const licSum = {};
   s.lic.forEach((l) => (licSum[l.product] = (licSum[l.product] || 0) + (Number(l.qty) || 1)));
   const text = [

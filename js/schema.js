@@ -48,24 +48,55 @@ export const SALES_CATEGORIES = ['Pré-pipeline', 'Renovação', 'Prospecção',
 export const QUARTERS = [];
 for (let fy = 2026; fy <= 2029; fy++) for (let q = 1; q <= 4; q++) QUARTERS.push(`FY${fy}-T${q}`);
 
-// Famílias de produto usadas no whitespace (palavras-chave buscadas no nome do produto)
+// Famílias de produto usadas no whitespace (palavras-chave buscadas no nome do produto).
+// core = colunas principais (sempre visíveis); as demais aparecem em "Portfólio completo", agrupadas
+// como na apresentação do portfólio Ansys. Semicondutores (RedHawk, Totem…) ficam fora: a ESSS não comercializa.
+export const FAMILY_GROUPS = ['Principais', 'Fluidos', 'Estruturas', 'Eletrônica', 'Materiais e IA', 'Sistemas', 'Óptica', 'Missão'];
 export const FAMILIES = [
-  { key: 'cfd', label: 'Fluidos (CFD)', kw: ['fluent', 'cfx', 'cfd', 'polyflow', 'forte', 'chemkin', 'icem', 'free flow', 'freeflow'] },
-  { key: 'struct', label: 'Estrutural', kw: ['mechanical', 'autodyn', 'explicit', 'ncode', 'aqwa', 'motion', 'forming'] },
-  { key: 'dyna', label: 'LS-DYNA', kw: ['ls-dyna', 'lsdyna', 'dyna'] },
-  { key: 'em', label: 'Eletromag. / HF', kw: ['hfss', 'maxwell', 'siwave', 'electronics', 'q3d', 'motor-cad', 'motorcad', 'ema3d', 'icepak', 'emc plus', 'charge plus'] },
-  { key: 'rel', label: 'Confiab. eletrônica', kw: ['sherlock'] },
-  { key: 'semi', label: 'Semicondutores', kw: ['redhawk', 'totem', 'pathfinder', 'powerartist', 'raptor', 'quantumatk', 'quantum atk', 'synopsys'] },
-  { key: 'opt', label: 'Óptica / fotônica', kw: ['zemax', 'speos', 'lumerical', 'opticstudio', 'optics'] },
-  { key: 'sys', label: 'Sistemas / embarcados', kw: ['twin builder', 'scade', 'medini', 'system architecture', 'modelcenter'] },
-  { key: 'stk', label: 'Missão (STK)', kw: ['stk', 'odtk'] },
-  { key: 'mat', label: 'Materiais (Granta)', kw: ['granta'] },
-  { key: 'pido', label: 'Otimização / IA', kw: ['optislang', 'simai', 'minerva'] },
-  { key: 'geo', label: 'Geometria', kw: ['spaceclaim', 'discovery'] },
-  { key: 'rocky', label: 'Partículas (Rocky)', kw: ['rocky'] },
-  { key: 'add', label: 'Aditiva', kw: ['additive'] },
-  { key: 'hpc', label: 'HPC / Cloud', kw: ['hpc', 'cloud', 'burst'] },
+  // --- Principais (mais vendidos)
+  { key: 'struct', label: 'Mechanical', group: 'Principais', core: true, kw: ['mechanical', 'structures explorer', 'aqwa'] },
+  { key: 'cfd', label: 'CFD (Fluent / CFX)', group: 'Principais', core: true, kw: ['fluent', 'cfx', 'cfd', 'polyflow', 'icem', 'fensap'] },
+  { key: 'geo', label: 'Design (Discovery / SpaceClaim)', group: 'Principais', core: true, kw: ['discovery', 'spaceclaim', 'geometry interface', 'algoryx'] },
+  { key: 'dyna', label: 'LS-DYNA / Autodyn', group: 'Principais', core: true, kw: ['ls-dyna', 'ls dyna', 'lsdyna', 'autodyn'] },
+  { key: 'hpc', label: 'HPC / Cloud', group: 'Principais', core: true, kw: ['hpc', 'cloud', 'burst', 'elastic'] },
+  { key: 'em', label: 'Electronics LF (Maxwell / Motor-CAD)', group: 'Principais', core: true, kw: ['maxwell', 'motor-cad', 'motorcad', 'pro 2d', 'electronics enterprise'] },
+  { key: 'emhf', label: 'Electronics HF (HFSS / SIwave / Icepak)', group: 'Principais', core: true, kw: ['hfss', 'siwave', 'icepak', 'q3d', 'electronics enterprise', 'ddr plus'] },
+  { key: 'pido', label: 'optiSLang', group: 'Principais', core: true, kw: ['optislang', 'designxplorer'] },
+  // --- Fluidos
+  { key: 'rocky', label: 'Rocky', group: 'Fluidos', kw: ['rocky'] },
+  { key: 'freeflow', label: 'FreeFlow', group: 'Fluidos', kw: ['freeflow', 'free flow'] },
+  { key: 'turbo', label: 'BladeModeler / Vista TF', group: 'Fluidos', kw: ['blademodeler', 'vista tf', 'turbogrid'] },
+  { key: 'chem', label: 'Chemkin / Forte', group: 'Fluidos', kw: ['chemkin', 'forte', 'model fuel'] },
+  // --- Estruturas
+  { key: 'motion', label: 'Motion', group: 'Estruturas', kw: ['motion premium', 'motion enterprise', 'ansys motion'] },
+  { key: 'ncode', label: 'nCode', group: 'Estruturas', kw: ['ncode'] },
+  { key: 'forming', label: 'Forming', group: 'Estruturas', kw: ['forming'] },
+  { key: 'add', label: 'Additive Suite', group: 'Estruturas', kw: ['additive'] },
+  { key: 'rel', label: 'Sherlock', group: 'Estruturas', kw: ['sherlock'] },
+  { key: 'sound', label: 'Sound', group: 'Estruturas', kw: ['sound'] },
+  // --- Eletrônica
+  { key: 'emc', label: 'EMC Plus', group: 'Eletrônica', kw: ['emc plus', 'ema3d cable'] },
+  { key: 'charge', label: 'Charge Plus', group: 'Eletrônica', kw: ['charge plus', 'ema3d charge'] },
+  { key: 'filter', label: 'FilterSolutions / SynMatrix', group: 'Eletrônica', kw: ['filtersolutions', 'nuhertz', 'synmatrix'] },
+  { key: 'perceive', label: 'Perceive EM', group: 'Eletrônica', kw: ['perceive'] },
+  // --- Materiais, IA e plataforma
+  { key: 'mat', label: 'Granta', group: 'Materiais e IA', kw: ['granta'] },
+  { key: 'simai', label: 'SimAI', group: 'Materiais e IA', kw: ['simai', 'geomai'] },
+  { key: 'minerva', label: 'Minerva', group: 'Materiais e IA', kw: ['minerva'] },
+  { key: 'mcenter', label: 'ModelCenter', group: 'Materiais e IA', kw: ['modelcenter', 'system architecture modeler'] },
+  // --- Sistemas e software embarcado
+  { key: 'sys', label: 'Twin Builder', group: 'Sistemas', kw: ['twin builder', 'twinai', 'simplorer', 'cosim', 'saber'] },
+  { key: 'scade', label: 'SCADE', group: 'Sistemas', kw: ['scade', 'tpt'] },
+  { key: 'medini', label: 'medini', group: 'Sistemas', kw: ['medini', 'digital safety manager'] },
+  // --- Óptica e fotônica
+  { key: 'speos', label: 'Speos', group: 'Óptica', kw: ['speos'] },
+  { key: 'zemax', label: 'Zemax', group: 'Óptica', kw: ['zemax', 'opticstudio'] },
+  { key: 'lumerical', label: 'Lumerical', group: 'Óptica', kw: ['lumerical'] },
+  // --- Missão e autônomos
+  { key: 'stk', label: 'STK', group: 'Missão', kw: ['stk', 'odtk'] },
+  { key: 'avx', label: 'AVxcelerate', group: 'Missão', kw: ['avxcelerate'] },
 ];
+export const CORE_FAMILIES = FAMILIES.filter((f) => f.core);
 
 // Sugestão de soluções a partir dos desafios descritos (palavra-chave → soluções)
 export const SOLUTION_HINTS = [

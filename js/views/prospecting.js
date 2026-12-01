@@ -1,7 +1,7 @@
 import { store, patch } from '../store.js';
 import { h, section, openForm, btn, tabs, kpi, badge } from '../ui.js';
 import { whitespaceRow, accName } from '../engine.js';
-import { ENUMS, FAMILIES } from '../schema.js';
+import { ENUMS, CORE_FAMILIES as FAMILIES } from '../schema.js';
 import { today, daysBetween } from '../util.js';
 import { setParam, go } from '../main.js';
 import { WS_STATES, cycleWhitespace } from './accounts.js';
