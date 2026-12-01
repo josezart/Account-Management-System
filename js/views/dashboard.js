@@ -59,7 +59,7 @@ export default function dashboard() {
   const byStage = ENUMS.preStage.slice(0, 7).map((st) => db.prospects.filter((p) => p.stage === st));
   const preChart = chart({
     type: 'bar',
-    data: { labels: ENUMS.preStage.slice(0, 7).map((s) => s.replace(/^\d · /, '').replace('✓ ', '')), datasets: [{ label: 'Potencial (USD NTA)', data: byStage.map((l) => sum(l, 'potential')), backgroundColor: ['#9CA3AF', '#9CA3AF', '#6B7280', '#4B5563', '#374151', '#E11423', '#16A34A'] }] },
+    data: { labels: ENUMS.preStage.slice(0, 7).map((s) => s.replace(/^\d · /, '').replace('✓ ', '')), datasets: [{ label: 'Potencial (USD NTA)', data: byStage.map((l) => sum(l, 'potential')), backgroundColor: ['#9CA3AF', '#9CA3AF', '#6B7280', '#4B5563', '#374151', '#1D5FD1', '#16A34A'] }] },
     options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${fmt.usd(c.raw)} · ${byStage[c.dataIndex].length} iniciativa(s)` } } }, scales: { x: { beginAtZero: true, ticks: { callback: (v) => fmt.usd(v) } } } },
   }, 220);
   const months = [...Array(6)].map((_, i) => addMonths(ref.slice(0, 7) + '-01', i - 5).slice(0, 7));
@@ -67,7 +67,7 @@ export default function dashboard() {
   const actChart = chart({
     type: 'bar',
     data: { labels: months.map(monthLabel), datasets: [
-      { label: 'Interações', data: byMonth(db.interactions.filter((i) => i.type !== 'Interno'), (i) => i.date), backgroundColor: '#E11423' },
+      { label: 'Interações', data: byMonth(db.interactions.filter((i) => i.type !== 'Interno'), (i) => i.date), backgroundColor: '#1D5FD1' },
       { label: 'Atividades técnicas', data: byMonth(db.techActivities.filter((t) => t.status === 'Realizada'), (t) => t.date), backgroundColor: '#4B5563' },
       { label: 'Encontros executivos', data: byMonth(db.engagements.filter((e) => e.status === 'Realizada'), (e) => e.date), backgroundColor: '#F59E0B' },
     ] },

@@ -1,6 +1,6 @@
 import { store, all, get, patch, upsert } from '../store.js';
 import { h, table, openForm, healthBadge, badge, stageBadge, engagementDots, tabs, section, btn, kpi, copyText, dueBadge, toast, unitLabel } from '../ui.js';
-import { accountStats, whitespaceRow, unitWhitespace, contactName, unitName, meddicScore, HEALTH_LABEL, childrenOf, familyIds, accPath, suggestSolutions, quarterKey, isOpenPre } from '../engine.js';
+import { accountStats, whitespaceRow, unitWhitespace, contactName, unitName, meddicScore, HEALTH_LABEL, childrenOf, familyIds, accPath, suggestSolutions, quarterKey, isOpenPre, isLight, unitInherited, unitTriggers } from '../engine.js';
 import { FAMILIES, ENUMS } from '../schema.js';
 import { fmt, today, daysBetween } from '../util.js';
 import { go, setParam, quickLog, quickTask, reportText } from '../main.js';
@@ -84,7 +84,7 @@ export function accountDetail({ id, params }) {
       ),
     ),
     tabs(TABS.map(([k, l]) => [k, l, counts[k]]), tab, (k) => setParam('tab', k)),
-    body(a, s),
+    body(a, s, params),
   );
 }
 
@@ -156,31 +156,46 @@ export function unitForm(rec, opts = {}) {
   });
 }
 
-function mapTab(a, s) {
+function mapTab(a, s, params = {}) {
   const db = store.db;
   const ids = new Set(familyIds(a));
   const units = db.units.filter((u) => ids.has(u.accountId));
   const kids = childrenOf(a.id);
-  const mapped = units.filter((u) => u.challenges && u.solutions);
+  const full = units.filter((u) => !isLight(u));
+  const mapped = full.filter((u) => u.challenges && u.solutions);
   const withChamp = units.filter((u) => db.contacts.some((c) => c.unitId === u.id && c.role === 'Champion'));
   const usingAnsys = units.filter((u) => ['Usa Ansys', 'Usa Ansys parcialmente'].includes(u.penetration));
   const potential = units.reduce((t, u) => t + (Number(u.potential) || 0), 0);
 
+  const leaderChip = (u) => {
+    const c = u.leaderId && db.contacts.find((x) => x.id === u.leaderId);
+    return c ? h('small', { class: 'muted' }, ' · líder: ', h('a', { class: 'link', onclick: (e) => { e.stopPropagation(); openForm('contacts', c); } }, c.name)) : null;
+  };
+  const inheritedLine = (u, key, label) => {
+    const inh = unitInherited(u, key);
+    return inh ? h('div', { class: 'inherited' }, h('span', { class: 'lbl' }, label), h('span', { class: 'muted' }, `herdado de ${inh.from.name}: `), inh.value) : null;
+  };
   const unitCard = (u) => {
     const people = db.contacts.filter((c) => c.unitId === u.id && !c.inactive);
     const lic = db.licenses.filter((l) => l.unitId === u.id && ['Ativa', 'Não iniciada'].includes(l.status));
     const pre = db.prospects.filter((p) => p.unitId === u.id && isOpenPre(p));
     const childUnits = db.units.filter((x) => x.parentUnitId === u.id);
+    const light = isLight(u);
+    const trig = light ? unitTriggers(u) : [];
     return h('li', null,
-      h('div', { class: 'unit-card prio-' + (u.priority || 'Média') },
+      h('div', { class: 'unit-card prio-' + (u.priority || 'Média') + (light ? ' light' : '') },
         h('div', { class: 'unit-head', onclick: () => unitForm(u) },
-          h('div', null, h('b', null, u.name), h('small', { class: 'muted' }, ` · ${u.type || ''}${u.users ? ` · ${u.users} eng.` : ''}`)),
-          h('div', { class: 'unit-badges' }, badge(u.penetration || 'Desconhecido', PEN_CLS[u.penetration] || 'muted'), u.priority === 'Alta' ? badge('Prioridade alta', 'accent') : null, u.potential ? badge(fmt.usd(u.potential), 'info') : null)),
-        h('div', { class: 'unit-body', onclick: () => unitForm(u) },
+          h('div', null, h('b', null, u.name), h('small', { class: 'muted' }, ` · ${u.type || ''}${u.code ? ` · ${u.code}` : ''}${u.users ? ` · ${u.users} usuários` : ''}`), leaderChip(u)),
+          h('div', { class: 'unit-badges' }, light ? (trig.length ? badge('Aprofundar', 'warn') : badge('Leve', 'muted')) : null, badge(u.penetration || 'Desconhecido', PEN_CLS[u.penetration] || 'muted'), u.priority === 'Alta' ? badge('Prioridade alta', 'accent') : null, u.potential ? badge(fmt.usd(u.potential), 'info') : null)),
+        light ? h('div', { class: 'unit-body', onclick: () => unitForm(u) },
+          u.description ? h('div', { class: 'one-line' }, u.description) : null,
+          trig.length ? h('div', { class: 'next' }, '⚑ ', trig.join(' · ')) : null,
+          u.nextAction ? h('div', { class: 'next' }, '→ ', u.nextAction) : null)
+        : h('div', { class: 'unit-body', onclick: () => unitForm(u) },
           u.products ? h('div', null, h('span', { class: 'lbl' }, 'Desenvolve'), u.products) : null,
           u.challenges ? h('div', null, h('span', { class: 'lbl' }, 'Desafios'), u.challenges) : h('div', { class: 'muted' }, h('span', { class: 'lbl' }, 'Desafios'), 'a mapear'),
-          u.solutions ? h('div', null, h('span', { class: 'lbl' }, 'Soluções'), u.solutions) : null,
-          u.value ? h('div', null, h('span', { class: 'lbl' }, 'Valor'), u.value) : null,
+          u.solutions ? h('div', null, h('span', { class: 'lbl' }, 'Soluções'), u.solutions) : inheritedLine(u, 'solutions', 'Soluções'),
+          u.value ? h('div', null, h('span', { class: 'lbl' }, 'Valor'), u.value) : inheritedLine(u, 'value', 'Valor'),
           u.nextAction ? h('div', { class: 'next' }, '→ ', u.nextAction) : null),
         h('div', { class: 'unit-foot' },
           people.length ? people.map((c) => h('span', { class: 'chip ' + roleCls(c.role), title: `${c.title || ''} · ${c.role || ''}`, onclick: () => openForm('contacts', c) }, c.name)) : h('small', { class: 'muted' }, 'sem pessoas mapeadas'),
@@ -213,7 +228,7 @@ function mapTab(a, s) {
       a.orgChartUrl ? h('a', { class: 'btn ghost', target: '_blank', href: a.orgChartUrl }, 'Organograma ↗') : null,
       a.website ? h('a', { class: 'btn ghost', target: '_blank', href: a.website }, 'Site ↗') : null),
     h('div', { class: 'kpis small' },
-      kpi('Unidades mapeadas', `${mapped.length}/${units.length}`, 'com desafios e soluções preenchidos', units.length && mapped.length < units.length ? 'warn' : ''),
+      kpi('Unidades mapeadas', `${mapped.length}/${full.length}`, `de profundidade completa (+${units.length - full.length} leves)`, full.length && mapped.length < full.length ? 'warn' : ''),
       kpi('Usam Ansys', usingAnsys.length, `de ${units.length} unidades`),
       kpi('Com champion', withChamp.length, 'unidades com champion identificado', units.length && !withChamp.length ? 'warn' : ''),
       kpi('Pessoas-chave', db.contacts.filter((c) => ids.has(c.accountId) && !c.inactive).length, 'contatos na conta'),
@@ -226,9 +241,10 @@ function mapTab(a, s) {
         h('div', null, h('span', { class: 'lbl' }, 'Estratégia'), h('p', { class: 'pre-wrap' }, a.strategy || '—')))),
     section('Estrutura, pessoas e oportunidades de valor', h('small', { class: 'muted' }, 'clique numa unidade para editar; a cor da borda indica a prioridade'),
       h('div', { class: 'org units' }, h('ul', null, accBlock(a, false), kids.map((k) => accBlock(k, true))))),
-    units.length ? section('Matriz unidade × domínio (pilar Portfolio)', h('small', { class: 'muted' }, 'onde cada unidade já usa Ansys e onde há espaço; clique nas células livres para marcar Potencial / Sem fit'),
-      wsMatrix([{ label: h('b', null, 'Conta inteira'), row: whitespaceRow(a), onCycle: (k) => cycleWs('accounts', a, k) }, ...units.map((u) => ({ label: unitLabel(u), row: unitWhitespace(u), onCycle: (k) => cycleWs('units', u, k) }))]),
-      h('small', { class: 'muted block' }, 'Licenças, iniciativas e avaliações aparecem na linha da unidade quando o campo “Unidade” está preenchido neles.')) : null,
+    units.length ? section('Matriz unidade × domínio (pilar Portfolio)', h('small', { class: 'muted' }, 'onde cada unidade já usa Ansys e onde há espaço; clique nas células livres para marcar Potencial, Usa via pool ou Sem fit'),
+      wsMatrix([{ label: h('b', null, 'Conta inteira'), row: whitespaceRow(a), onCycle: (k) => cycleWs('accounts', a, k) }, ...units.filter((u) => params.wsall || !isLight(u) || !u.parentUnitId).map((u) => ({ label: unitLabel(u), row: unitWhitespace(u), onCycle: (k) => cycleWs('units', u, k) }))]),
+      h('small', { class: 'muted block' }, 'Automático: licenças (● / M / E), iniciativas abertas (I) e avaliações (A) entram na linha da unidade quando o campo “Unidade” está preenchido nelas; a linha de uma unidade soma as subunidades. Manual: clique numa célula livre para alternar Potencial → Usa via pool → Sem fit → livre.'),
+      units.some((u) => isLight(u) && u.parentUnitId) ? h('div', { class: 'toolbar' }, btn(params.wsall ? 'Mostrar só unidades principais e completas' : 'Mostrar também as unidades leves', () => setParam('wsall', params.wsall ? '' : '1'), 'small ghost')) : null) : null,
   );
 }
 
@@ -365,10 +381,10 @@ function preTab(a) {
 }
 
 // ---- Whitespace
-export const WS_STATES = { owned: ['Possui', 'ok', '●'], lapsed: ['Manutenção vencida', 'risk', 'M'], opp: ['Iniciativa aberta', 'info', 'I'], trial: ['Em avaliação', 'warn', 'A'], expired: ['Já teve (expirada)', 'muted2', 'E'], potencial: ['Potencial', 'accent', '?'], 'sem fit': ['Sem fit', 'muted', '×'] };
+export const WS_STATES = { owned: ['Possui', 'ok', '●'], lapsed: ['Manutenção vencida', 'risk', 'M'], opp: ['Iniciativa aberta', 'info', 'I'], trial: ['Em avaliação', 'warn', 'A'], expired: ['Já teve (expirada)', 'muted2', 'E'], potencial: ['Potencial', 'accent', '?'], pool: ['Usa via pool (manual)', 'ok2', '○'], 'sem fit': ['Sem fit', 'muted', '×'] };
 export function cycleWs(coll, rec, key) {
   const cur = (rec.whitespace || {})[key];
-  const next = !cur ? 'potencial' : cur === 'potencial' ? 'sem fit' : null;
+  const next = { '': 'potencial', potencial: 'pool', pool: 'sem fit' }[cur || ''] || null;
   const ws = { ...(rec.whitespace || {}) };
   if (next) ws[key] = next;
   else delete ws[key];

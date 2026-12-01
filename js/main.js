@@ -85,7 +85,7 @@ async function showLogin() {
   app.append(
     h('div', { class: 'login' },
       h('form', { class: 'login-card', onsubmit: onSubmit },
-        h('div', { class: 'brand big' }, h('span', { class: 'logo' }, 'CAE'), h('div', null, h('b', null, 'Gestão de Contas'), h('small', null, 'Simulação · Ansys / Synopsys'))),
+        h('div', { class: 'brand big' }, h('span', { class: 'logo' }, 'AMS'), h('div', null, h('b', null, 'Account Management System'), h('small', null, 'Gestão de contas · Ansys / Synopsys'))),
         exists ? h('p', { class: 'muted' }, 'Entre com sua senha. Ela também descriptografa seus dados.') : h('p', { class: 'muted' }, 'Primeiro acesso: crie uma senha forte. Ela criptografa todos os dados — não há como recuperá-la se for esquecida.'),
         pwd,
         exists ? null : pwd2,
@@ -108,7 +108,7 @@ function shell() {
   const navEl = h('nav', { class: 'nav' }, NAV.map(([k, label, ic]) => h('a', { href: '#/' + k, 'data-k': k }, h('i', null, ic), h('span', null, label))));
   app.append(
     h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, h('span', { class: 'logo' }, 'CAE'), h('div', null, h('b', null, 'Gestão de Contas'), h('small', null, S.store.db.settings.userName || ''))),
+      h('div', { class: 'brand' }, h('span', { class: 'logo' }, 'AMS'), h('div', null, h('b', null, 'Account Management'), h('small', null, S.store.db.settings.userName || ''))),
       navEl,
       h('div', { class: 'side-foot' }, syncEl, h('button', { class: 'btn ghost small', onclick: () => { S.lock(); showLogin(); } }, '🔒 Bloquear')),
     ),

@@ -125,6 +125,42 @@ const fmtUsd = (v) => '$' + Math.round((v || 0) / 1000) + 'k';
 
 export const HEALTH_LABEL = { ok: 'Saudável', warn: 'Atenção', risk: 'Risco', na: '—' };
 
+// ---------- Profundidade do mapa da conta ----------
+const LIGHT_TYPES = ['Departamento', 'Seção / laboratório', 'Planta / site', 'Programa / projeto'];
+// Leve = só nome, usuários e líder; Completa = todos os campos. Sem valor → automático pelo tipo.
+export function unitDepth(u) {
+  if (u.detailLevel) return u.detailLevel;
+  return LIGHT_TYPES.includes(u.type) ? 'Leve' : 'Completa';
+}
+export const isLight = (u) => unitDepth(u) === 'Leve';
+// Primeiro valor preenchido subindo pela árvore (para não repetir texto da unidade-mãe).
+export function unitInherited(u, key) {
+  if (u.type === 'Empresa do grupo / adquirida') return null; // empresas têm contexto próprio
+  const units = store.db.units;
+  let p = u.parentUnitId && units.find((x) => x.id === u.parentUnitId);
+  let guard = 0;
+  while (p && guard++ < 8) {
+    if (p[key] && String(p[key]).trim()) return { value: p[key], from: p };
+    p = p.parentUnitId && units.find((x) => x.id === p.parentUnitId);
+  }
+  return null;
+}
+// Gatilhos que justificam aprofundar uma unidade leve.
+export function unitTriggers(u) {
+  const db = store.db;
+  const ref = today();
+  const t = [];
+  const pre = db.prospects.filter((p) => p.unitId === u.id && OPEN_PRE(p));
+  if (pre.length) t.push(`${pre.length} iniciativa(s) aberta(s)`);
+  const tech = db.techActivities.filter((x) => x.unitId === u.id && x.date && x.date >= addDays(ref, -180));
+  if (tech.length) t.push(`${tech.length} atividade(s) técnica(s) nos últimos 6 meses`);
+  const key = db.contacts.filter((c) => c.unitId === u.id && !c.inactive && ['Champion', 'Decisor (Economic Buyer)'].includes(c.role));
+  if (key.length) t.push(`${key.map((c) => c.name).join(', ')} (${key.length > 1 ? 'champions/decisores' : key[0].role})`);
+  const pool = db.techPool.filter((p) => p.unitId === u.id && ['Ativa', 'Solicitada'].includes(p.status));
+  if (pool.length) t.push(`${pool.length} avaliação(ões) em andamento`);
+  return t;
+}
+
 // ---------- Whitespace ----------
 export function familiesOf(text) {
   const t = norm(text);
@@ -265,8 +301,13 @@ export function suggestions() {
       add({ key: 'eng:' + a.id, title: `Re-engajar ${a.name}`, accountId: a.id, category: 'Relacionamento', reason: s.dContact === null ? 'Nenhum contato registrado' : `Último contato há ${s.dContact} dias (cadência ${s.cad.contact})`, score: 46 + Math.min(25, over / 2) + tb(a) });
     }
     if (a.tier === 'Estratégica' && !a.parentId) {
-      const empty = s.units.filter((u) => !u.challenges || !u.solutions);
-      if (!s.units.length || empty.length) add({ key: 'map:' + a.id, title: `Mapear ${a.name}`, accountId: a.id, category: 'Mapeamento de conta', reason: !s.units.length ? 'Mapa da conta vazio' : `${empty.length} unidade(s) sem desafios ou soluções preenchidos`, score: 50 + tb(a) });
+      const empty = s.units.filter((u) => !isLight(u) && (!u.challenges || !u.solutions));
+      if (!s.units.length || empty.length) add({ key: 'map:' + a.id, title: `Mapear ${a.name}`, accountId: a.id, category: 'Mapeamento de conta', reason: !s.units.length ? 'Mapa da conta vazio' : `${empty.length} unidade(s) de profundidade completa sem desafios ou soluções`, score: 50 + tb(a) });
+    }
+    if (a.tier !== 'SMB') {
+      s.units.filter(isLight).map((u) => ({ u, t: unitTriggers(u) })).filter((x) => x.t.length)
+        .sort((x, y) => y.t.length - x.t.length).slice(0, 3)
+        .forEach(({ u, t }) => add({ key: 'deep:' + u.id, title: `Aprofundar mapa: ${u.name} · ${a.name}`, accountId: a.id, category: 'Mapeamento de conta', reason: `Unidade leve com gatilho: ${t.join(' · ')}. Preencha desafios, soluções e hipótese de valor e mude para “Completa”.`, score: 55 + t.length * 3 + tb(a) }));
     }
     if (CLIENT.includes(a.status) && a.tier !== 'SMB' && (s.dTech === null || s.dTech > s.cad.tech)) {
       add({ key: 'tech:' + a.id, title: `Agendar atividade técnica · ${a.name}`, accountId: a.id, category: 'Técnica (com time)', reason: s.dTech === null ? 'Nenhuma atividade técnica registrada' : `Última atividade técnica há ${s.dTech} dias`, score: 42 + tb(a) });

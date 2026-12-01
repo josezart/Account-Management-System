@@ -1,4 +1,4 @@
-# Gestão de Contas · CAE
+# AMS · Account Management System
 
 Web app pessoal para acompanhamento de contas de software de simulação (Ansys / Synopsys).
 Roda 100% no navegador e é hospedado de graça no GitHub Pages. Não há servidor nem banco de dados:
@@ -48,6 +48,8 @@ Em outro dispositivo, é só abrir o endereço e entrar com a mesma senha.
 1. *Configurações → Dados → Exportar backup (.json)*.
 2. Envie o backup + a planilha (ex.: histórico de vendas) ao Claude e peça a atualização.
 3. Importe o arquivo devolvido em *Importar JSON* no modo **Mesclar**.
+
+**Pacote de mapa da conta (`kind: "ams-map"`)**: o Claude pode gerar um arquivo que casa unidades e contatos **pelo nome** (não precisa do backup). Em *Importar JSON*, o app mostra uma prévia: estrutura (tipo, unidade-mãe, profundidade) é corrigida; textos só entram em campos vazios — o que você já escreveu é mantido.
 
 Também dá para importar CSV direto (*Importar planilha (CSV)*) — baixe o modelo para ver as colunas.
 O backup nunca contém o token do GitHub.

@@ -37,6 +37,7 @@ export const ENUMS = {
   taskCategory: ['Pré-pipeline', 'Renovação', 'Prospecção', 'Relacionamento', 'Mapeamento de conta', 'Técnica (com time)', 'Planejamento', 'Interna / administrativa'],
   taskStatus: ['A fazer', 'Em andamento', 'Aguardando', 'Feito'],
   priority: ['Alta', 'Média', 'Baixa'],
+  detailLevel: ['Leve', 'Completa'],
   goalStatus: ['Não iniciado', 'No caminho', 'Em risco', 'Atingido', 'Não atingido'],
 };
 
@@ -146,9 +147,12 @@ export const FIELDS = {
     { key: 'accountId', label: 'Conta', type: 'account', required: true },
     { key: 'parentUnitId', label: 'Pertence a', type: 'unit' },
     { key: 'type', label: 'Tipo', type: 'select', options: ENUMS.unitType },
+    { key: 'code', label: 'Sigla / código interno', type: 'text', hint: 'Ex.: WMO, WEN, DEP P&D de Produto' },
+    { key: 'detailLevel', label: 'Profundidade do mapeamento', type: 'select', options: ENUMS.detailLevel, hint: 'Leve: só nome, usuários e líder. Completa: todos os campos. Vazio = automático (seção/departamento = Leve)' },
     { key: 'penetration', label: 'Uso de simulação', type: 'select', options: ENUMS.penetration },
-    { key: 'priority', label: 'Prioridade', type: 'select', options: ENUMS.priority },
+    { key: 'priority', label: 'Prioridade comercial', type: 'select', options: ENUMS.priority, hint: 'Alta: gatilho ativo (iniciativa, demanda, negações) + potencial. Média: usa Ansys, sem gatilho. Baixa: pouca aderência' },
     { key: 'users', label: 'Nº de engenheiros / usuários', type: 'number' },
+    { key: 'leaderId', label: 'Líder (gerente / chefe)', type: 'contact' },
     S('O que fazem'),
     { key: 'description', label: 'Missão / o que a unidade faz', type: 'textarea', wide: true },
     { key: 'products', label: 'Produtos, sistemas ou projetos que desenvolvem', type: 'textarea', wide: true },

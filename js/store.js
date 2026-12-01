@@ -1,6 +1,6 @@
 // Estado da aplicação, persistência criptografada (localStorage + GitHub) e CRUD.
 import { encryptVault, decryptWithPassword, decryptWithKey, deriveKeyCtx } from './crypto.js';
-import { uid, today } from './util.js';
+import { uid, today, norm } from './util.js';
 import * as gh from './github.js';
 
 const LS_VAULT = 'caeacc.vault';
@@ -303,6 +303,70 @@ export function importJson(obj, mode = 'merge') {
     if (obj.weekReviews) Object.assign(store.db.weekReviews, obj.weekReviews);
   }
   save();
+}
+
+// ---------- Pacote de mapa da conta (casamento por nome, não por id) ----------
+// Formato: { kind: 'ams-map', account: { match: ['WEG'] }, accountFill: {...},
+//   contacts: [{ key, name, email, title, role, level, unit, notes }],
+//   units: [{ key, match: ['nome', 'apelido'], parent: 'key-da-mae' | null, set: {...}, soft: {...}, fill: {...}, leader: 'key-contato', whitespace: {...} }] }
+// set = sempre aplica (estrutura); soft = só se vazio ou valor padrão; fill = só se vazio (seu texto nunca é sobrescrito).
+const SOFT_DEFAULTS = { priority: ['Média'], penetration: ['Desconhecido'], type: ['Departamento'] };
+const keyName = (x) => norm(x).replace(/\(.*?\)/g, ' ').replace(/^(dep|sec|weg)\s+/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
+export function applyMapPackage(pkg, { dryRun = false } = {}) {
+  const db = dryRun ? JSON.parse(JSON.stringify(store.db)) : store.db;
+  const now = new Date().toISOString();
+  const rep = { unitsCreated: [], unitsUpdated: [], contactsCreated: [], contactsLinked: [], kept: [] };
+  const terms = (pkg.account?.match || []).map(keyName);
+  const acc = db.accounts.find((a) => terms.includes(keyName(a.name)) || (a.sfName && terms.includes(keyName(a.sfName))));
+  if (!acc) throw new Error('Conta não encontrada: ' + (pkg.account?.match || []).join(' / '));
+  const fill = (rec, obj, label) => Object.entries(obj || {}).forEach(([k, v]) => {
+    if (v === undefined || v === null || v === '') return;
+    const cur = rec[k];
+    if (cur === undefined || cur === null || String(cur).trim() === '') rec[k] = v;
+    else if (String(cur).trim() !== String(v).trim()) rep.kept.push(`${label} · ${k}`);
+  });
+  if (pkg.accountFill) fill(acc, pkg.accountFill, acc.name);
+  // contatos
+  const cmap = {};
+  (pkg.contacts || []).forEach((c) => {
+    let rec = db.contacts.find((x) => x.accountId === acc.id && ((c.email && x.email && norm(x.email) === norm(c.email)) || keyName(x.name) === keyName(c.name)));
+    if (!rec) {
+      rec = { id: uid('co'), createdAt: now, updatedAt: now, accountId: acc.id, engagement: 3, name: c.name };
+      db.contacts.push(rec);
+      rep.contactsCreated.push(c.name);
+    }
+    const { key, unit, ...fields } = c;
+    fill(rec, fields, c.name);
+    rec.updatedAt = now;
+    cmap[key] = { rec, unit };
+  });
+  // unidades (na ordem do arquivo: mães antes das filhas)
+  const umap = {};
+  (pkg.units || []).forEach((u) => {
+    const parentId = u.parent ? umap[u.parent]?.id : '';
+    const names = [u.set?.name || u.fill?.name, ...(u.match || [])].filter(Boolean).map(keyName);
+    const cands = db.units.filter((x) => x.accountId === acc.id && !Object.values(umap).includes(x) && names.includes(keyName(x.name)));
+    let rec = cands.find((x) => (x.parentUnitId || '') === (parentId || '')) || cands[0];
+    const label = u.set?.name || u.match?.[0];
+    if (!rec) {
+      rec = { id: uid('un'), createdAt: now, accountId: acc.id, name: label };
+      db.units.push(rec);
+      rep.unitsCreated.push(label);
+    } else rep.unitsUpdated.push(rec.name);
+    Object.assign(rec, u.set || {});
+    rec.parentUnitId = parentId || '';
+    Object.entries(u.soft || {}).forEach(([k, v]) => { if (!rec[k] || (SOFT_DEFAULTS[k] || []).includes(rec[k])) rec[k] = v; });
+    fill(rec, u.fill, rec.name);
+    if (u.leader && cmap[u.leader] && !rec.leaderId) rec.leaderId = cmap[u.leader].rec.id;
+    if (u.whitespace) rec.whitespace = { ...u.whitespace, ...(rec.whitespace || {}) };
+    rec.updatedAt = now;
+    umap[u.key] = rec;
+  });
+  Object.values(cmap).forEach(({ rec, unit }) => {
+    if (unit && umap[unit] && !rec.unitId) { rec.unitId = umap[unit].id; rep.contactsLinked.push(rec.name); }
+  });
+  if (!dryRun) save();
+  return { account: acc.name, ...rep };
 }
 export const syncPending = () => !!store.syncState.pendingSince;
 export { today };

@@ -219,6 +219,20 @@ function data() {
         if (!jsonFile.files[0]) return toast('Escolha um arquivo', 'err');
         try {
           const obj = JSON.parse(await jsonFile.files[0].text());
+          if (obj.kind === 'ams-map') {
+            const r = S.applyMapPackage(obj, { dryRun: true });
+            const li = (t, arr) => (arr.length ? h('li', null, h('b', null, `${t}: ${arr.length}`), h('small', { class: 'block muted' }, arr.slice(0, 40).join(' · ') + (arr.length > 40 ? '…' : ''))) : null);
+            modal(`Pacote de mapa · ${r.account}`, h('div', null,
+              h('p', { class: 'muted small' }, 'Casa unidades e contatos pelo nome. Estrutura (tipo, unidade-mãe, profundidade) é corrigida; textos só entram onde o campo está vazio — o que você já escreveu é mantido.'),
+              h('ul', null, li('Unidades novas', r.unitsCreated), li('Unidades existentes atualizadas', r.unitsUpdated), li('Contatos novos', r.contactsCreated), li('Campos mantidos (você já tinha preenchido)', r.kept))), {
+              wide: true,
+              actions: [
+                { label: 'Cancelar', onClick: (c) => c() },
+                { label: 'Aplicar', kind: 'primary', onClick: (c) => { S.applyMapPackage(obj); c(); toast('Mapa da conta atualizado'); } },
+              ],
+            });
+            return;
+          }
           if (mode.value === 'replace' && !(await confirmBox('Substituir TODOS os dados atuais pelo arquivo?', 'Substituir'))) return;
           S.importJson(obj, mode.value);
           toast('Dados importados');

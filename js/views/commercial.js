@@ -66,7 +66,7 @@ function sales(db) {
   return h('div', null,
     labels.length ? section('Vendas por ano fiscal (BRL)', null, chart({
       type: 'bar',
-      data: { labels, datasets: [{ label: 'New Business / expansão', data: labels.map((l) => byFy[l].nb), backgroundColor: '#E11423' }, { label: 'Renovação', data: labels.map((l) => byFy[l].renov), backgroundColor: '#4B5563' }] },
+      data: { labels, datasets: [{ label: 'New Business / expansão', data: labels.map((l) => byFy[l].nb), backgroundColor: '#1D5FD1' }, { label: 'Renovação', data: labels.map((l) => byFy[l].renov), backgroundColor: '#4B5563' }] },
       options: { plugins: { legend: { position: 'bottom' } }, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } },
     })) : null,
     section(`${db.sales.length} vendas registradas`, null, table(db.sales, saleCols(true), { onRow: (s) => openForm('sales', s), search: true, sort: { key: 'date', dir: -1 }, empty: 'Nenhuma venda registrada. Envie a planilha de histórico para importar.' })),

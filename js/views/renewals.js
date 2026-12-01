@@ -83,7 +83,7 @@ function sales() {
   return h('div', null,
     labels.length ? section('Vendas por ano fiscal (USD NTA)', null, chart({
       type: 'bar',
-      data: { labels, datasets: [{ label: 'New Business', data: labels.map((l) => byFy[l].NB), backgroundColor: '#E11423' }, { label: 'Renewals', data: labels.map((l) => byFy[l].RR), backgroundColor: '#4B5563' }, { label: 'Compliance', data: labels.map((l) => byFy[l].Compliance), backgroundColor: '#D1D5DB' }] },
+      data: { labels, datasets: [{ label: 'New Business', data: labels.map((l) => byFy[l].NB), backgroundColor: '#1D5FD1' }, { label: 'Renewals', data: labels.map((l) => byFy[l].RR), backgroundColor: '#4B5563' }, { label: 'Compliance', data: labels.map((l) => byFy[l].Compliance), backgroundColor: '#D1D5DB' }] },
       options: { plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt.usd(c.raw)}` } } }, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { callback: (v) => fmt.usd(v) } } } },
     })) : null,
     section(`${db.sales.length} vendas`, h('small', { class: 'muted' }, 'fonte: Salesforce (Territory Review) · sem serviços e treinamentos'), table(db.sales, saleCols(true), { onRow: (s) => openForm('sales', s), search: true, sort: { key: 'date', dir: -1 }, pageSize: 200 })),
