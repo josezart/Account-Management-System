@@ -78,7 +78,9 @@ function computeStats(acc) {
   const qk = quarterKey(ref);
   const mrp = db.mrp.filter((m) => mine(m));
   const mrpNow = mrp.filter((m) => m.period === qk);
-  const mrpNext = mrp.filter((m) => m.period >= qk).sort((a, b) => a.period.localeCompare(b.period))[0] || null;
+  // Próxima renovação = primeiro MRP ainda Aberto a partir do trimestre atual (ignora Renovado, Renovado parcial e Perdido).
+  const mrpNext = mrp.filter((m) => m.period >= qk && (m.status || 'Aberto') === 'Aberto').sort((a, b) => a.period.localeCompare(b.period))[0] || null;
+  const mrpNextOpen = mrpNext ? mrp.filter((m) => m.period === mrpNext.period && (m.status || 'Aberto') === 'Aberto').reduce((s, m) => s + (Number(m.value) || 0), 0) : 0;
   const mrpFy = mrp.filter((m) => m.period.slice(0, 6) === qk.slice(0, 6)).reduce((s, m) => s + (Number(m.value) || 0), 0);
   const execDone = db.engagements.filter((e) => mine(e) && e.status === 'Realizada' && e.date >= addDays(ref, -180));
   const execNext = db.engagements.filter((e) => mine(e) && ['Planejada', 'Agendada'].includes(e.status) && e.date >= ref).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
@@ -119,7 +121,7 @@ function computeStats(acc) {
   if (fu && fu <= nextAction.date) nextAction = { date: fu, label: 'Follow-up' };
   if (preStep && preStep <= nextAction.date) nextAction = { date: preStep, label: 'Passo do pré-pipeline' };
 
-  return { reactive: !!acc.reactive, score, level, reasons: reasons.sort((a, b) => b.w - a.w), lastContact, lastTech, dContact, dTech, contacts, followUps, overdueFU, lic, nextExpiry, pre, prePotential, pool, units, mrp, mrpNow, mrpNext, mrpFy, execDone, execNext, sales, nextAction, cad, ids };
+  return { reactive: !!acc.reactive, score, level, reasons: reasons.sort((a, b) => b.w - a.w), lastContact, lastTech, dContact, dTech, contacts, followUps, overdueFU, lic, nextExpiry, pre, prePotential, pool, units, mrp, mrpNow, mrpNext, mrpNextOpen, mrpFy, execDone, execNext, sales, nextAction, cad, ids };
 }
 const fmtUsd = (v) => '$' + Math.round((v || 0) / 1000) + 'k';
 
