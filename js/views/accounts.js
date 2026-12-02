@@ -96,7 +96,7 @@ function overview(a, s) {
       kpi('Saúde', `${s.score}`, HEALTH_LABEL[s.level], s.level),
       kpi('Último contato', s.lastContact ? fmt.rel(s.lastContact) : 'nunca', `cadência: ${s.cad.contact} dias`, s.dContact == null || s.dContact > s.cad.contact ? 'warn' : ''),
       kpi('Última atividade técnica', s.lastTech ? fmt.rel(s.lastTech) : 'nunca', `meta: ${s.cad.tech} dias`, s.dTech == null || s.dTech > s.cad.tech ? 'warn' : ''),
-      kpi(`MRP ${fy().replace('FY20', 'FY')}`, fmt.usd(s.mrpFy), s.mrpNext ? `próximo: ${s.mrpNext.period.replace('FY20', 'FY').replace('-T', ' Q')}` : 'sem MRP cadastrado'),
+      kpi(`MRP ${fy().replace('FY20', 'FY')}`, fmt.usd(s.mrpFy), s.mrpNext ? `próximo em aberto: ${s.mrpNext.period.replace('FY20', 'FY').replace('-T', ' Q')} · ${fmt.usd(s.mrpNextOpen)}` : (s.mrp.length ? 'nenhum MRP em aberto' : 'sem MRP cadastrado')),
       kpi('Pré-pipeline', fmt.usd(s.prePotential), `${s.pre.length} iniciativa(s) abertas`),
       kpi('Próxima ação', fmt.date(s.nextAction.date), s.nextAction.label, s.nextAction.date < today() ? 'risk' : ''),
     ),
