@@ -103,7 +103,7 @@ function sync() {
 function security() {
   const p1 = h('input', { type: 'password', autocomplete: 'new-password' });
   const p2 = h('input', { type: 'password', autocomplete: 'new-password' });
-  const lockM = h('input', { type: 'number', value: S.store.db.settings.lockMinutes || 30 });
+  const lockM = h('input', { type: 'number', min: 0, value: S.store.db.settings.lockMinutes ?? 240 });
   return h('div', null,
     section('Alterar senha', null,
       h('p', { class: 'muted small' }, 'A senha deriva a chave que criptografa os dados (AES-256-GCM, PBKDF2 com 310 mil iterações). Ao trocar, os dados são recriptografados; envie ao GitHub em seguida para que outros dispositivos usem a nova senha.'),
@@ -115,14 +115,15 @@ function security() {
         p1.value = p2.value = '';
         toast('Senha alterada');
       }, 'primary'))),
-    section('Bloqueio automático', null, h('div', { class: 'form-grid' }, F('Bloquear após (minutos sem uso)', lockM)),
-      h('div', { class: 'toolbar' }, btn('Salvar', () => { S.setSettings({ lockMinutes: Number(lockM.value) || 30 }); toast('Salvo'); }, 'primary'))),
+    section('Bloqueio automático', null, h('div', { class: 'form-grid' }, F('Bloquear após (minutos sem uso · 0 = nunca)', lockM)),
+      h('p', { class: 'muted small' }, 'Ao bloquear por inatividade, o que estiver salvo é gravado e formulários abertos continuam na tela; basta digitar a senha para seguir.'),
+      h('div', { class: 'toolbar' }, btn('Salvar', () => { const n = Number(lockM.value); S.setSettings({ lockMinutes: Number.isFinite(n) && n >= 0 ? n : 240 }); toast('Salvo'); }, 'primary'))),
     section('Este navegador', null, h('p', { class: 'muted small' }, 'Apaga a cópia local criptografada. Os dados no GitHub não são afetados.'),
       btn('Apagar dados deste navegador', async () => {
         if (!(await confirmBox('Apagar a cópia local? Se não houver cópia no GitHub, os dados serão perdidos.', 'Apagar'))) return;
+        await S.lock();
         localStorage.removeItem('caeacc.vault');
         localStorage.removeItem('caeacc.sync');
-        S.lock();
         location.reload();
       }, 'danger')),
   );

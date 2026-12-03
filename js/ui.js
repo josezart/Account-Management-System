@@ -1,6 +1,6 @@
 // Componentes de interface: elementos, modal, formulários, tabelas, abas.
 import { store, upsert, remove, all } from './store.js';
-import { FIELDS, ENTITIES, DEFAULTS, PRODUCTS, QUARTERS } from './schema.js';
+import { FIELDS, ENTITIES, DEFAULTS, PRODUCTS, QUARTERS, FAMILIES } from './schema.js';
 import { fmt, norm, today } from './util.js';
 
 const PROPS = new Set(['value', 'checked', 'selected', 'disabled', 'multiple', 'indeterminate']);
@@ -81,6 +81,14 @@ export const stageBadge = (s) => badge(s || '—', STAGE_CLS(s));
 export function engagementDots(n) {
   n = Number(n) || 0;
   return h('span', { class: 'dots', title: `Engajamento ${n}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: i <= n ? 'on' : '' })));
+}
+// Cor da barra de meta: Renewals < 70% vermelho, 70–85% amarelo, ≥ 85% verde;
+// New Business < 70% vermelho, 70–90% amarelo, ≥ 90% verde. Total segue a régua de Renewals.
+const QUOTA_BANDS = { rr: [70, 85], nb: [70, 90], total: [70, 85] };
+export function quotaLevel(kind, pct) {
+  if (pct == null) return '';
+  const [warn, ok] = QUOTA_BANDS[kind] || QUOTA_BANDS.rr;
+  return pct >= ok ? 'lvl-ok' : pct >= warn ? 'lvl-warn' : 'lvl-risk';
 }
 export function dueBadge(date) {
   if (!date) return null;
@@ -262,6 +270,38 @@ export function buildForm(entity, rec) {
         if (!lists.querySelector('#dl_team')) lists.append(h('datalist', { id: 'dl_team' }, (store.db.settings.team || []).map((t) => h('option', { value: t.name }, t.role))));
         break;
       }
+      case 'products': {
+        // Vários produtos: chips + campo com sugestões (famílias primeiro, depois a tabela de preços).
+        // Guarda como texto separado por vírgula, compatível com a matriz de whitespace e registros antigos.
+        input = h('input', { id, type: 'hidden', value: v ?? '' });
+        const items = String(v ?? '').split(/\s*[,;]\s*|\s+\+\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+        const chips = h('span', { class: 'chips' });
+        const entry = h('input', { type: 'text', list: 'dl_products_multi', placeholder: items.length ? 'adicionar outro…' : 'Digite ou escolha (ex.: Mechanical, HFSS)… Enter para adicionar' });
+        if (!lists.querySelector('#dl_products_multi'))
+          lists.append(h('datalist', { id: 'dl_products_multi' }, FAMILIES.map((fm) => h('option', { value: fm.label }, 'Família · ' + fm.group)), PRODUCTS.map((p) => h('option', { value: p }))));
+        const sync = () => {
+          input.value = items.join(', ');
+          chips.innerHTML = '';
+          items.forEach((it, i) => chips.append(h('span', { class: 'chip' }, it, h('button', { type: 'button', title: 'Remover', onclick: () => { items.splice(i, 1); sync(); entry.focus(); } }, '×'))));
+          entry.placeholder = items.length ? 'adicionar outro…' : 'Digite ou escolha (ex.: Mechanical, HFSS)… Enter para adicionar';
+        };
+        const add = () => {
+          entry.value.split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean).forEach((x) => { if (!items.some((it) => norm(it) === norm(x))) items.push(x); });
+          entry.value = '';
+          sync();
+        };
+        entry.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ',' || e.key === ';') { e.preventDefault(); add(); }
+          else if (e.key === 'Backspace' && !entry.value && items.length) { items.pop(); sync(); }
+        });
+        // Escolher uma opção da lista de sugestões adiciona direto
+        entry.addEventListener('input', (e) => { if (e.inputType === 'insertReplacementText' || !e.inputType) add(); });
+        entry.addEventListener('blur', add);
+        sync();
+        input._widget = h('div', { class: 'multi-products', onclick: (e) => e.target === e.currentTarget && entry.focus() }, chips, entry);
+        input._entry = entry;
+        break;
+      }
       case 'money':
       case 'number':
         input = h('input', { id, type: 'number', step: f.step || (f.type === 'money' ? '0.01' : '1'), value: v ?? '' });
@@ -277,7 +317,9 @@ export function buildForm(entity, rec) {
     inputs[f.key] = input;
     const wrap = f.type === 'check'
       ? h('label', { class: 'field check' + (f.wide ? ' wide' : '') }, input, h('span', null, f.label))
-      : h('label', { class: 'field' + (f.wide || ['textarea', 'divisions', 'contacts'].includes(f.type) ? ' wide' : '') }, h('span', null, f.label, f.required ? ' *' : ''), input, f.hint ? h('small', null, f.hint) : null);
+      : f.type === 'products'
+        ? h('div', { class: 'field' + (f.wide ? ' wide' : '') }, h('span', null, f.label, f.required ? ' *' : ''), input, input._widget, h('small', null, f.hint || 'Pode escolher mais de um. Enter ou vírgula para adicionar; × para remover.'))
+        : h('label', { class: 'field' + (f.wide || ['textarea', 'divisions', 'contacts'].includes(f.type) ? ' wide' : '') }, h('span', null, f.label, f.required ? ' *' : ''), input, f.hint ? h('small', null, f.hint) : null);
     form.append(wrap);
   }
   form.append(lists);
@@ -300,6 +342,7 @@ export function buildForm(entity, rec) {
       if (f.type === 'section') continue;
       const el = inputs[f.key];
       let v;
+      if (f.type === 'products' && el._entry?.value.trim()) el._entry.dispatchEvent(new Event('blur'));
       if (f.type === 'check') v = el.checked;
       else if (f.type === 'contacts') v = [...el.selectedOptions].map((o) => o.value);
       else if (f.type === 'divisions') v = textToDivisions(el.value);
@@ -311,8 +354,9 @@ export function buildForm(entity, rec) {
   };
   const validate = () => {
     for (const f of fields) {
+      if (f.type === 'products' && inputs[f.key]?._entry?.value.trim()) inputs[f.key]._entry.dispatchEvent(new Event('blur'));
       if (f.required && inputs[f.key] && !String(inputs[f.key].value || '').trim()) {
-        inputs[f.key].focus();
+        (inputs[f.key]._entry || inputs[f.key]).focus();
         toast(`Preencha: ${f.label}`, 'err');
         return false;
       }

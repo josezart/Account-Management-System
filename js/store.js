@@ -23,7 +23,7 @@ export function defaultSettings() {
     fyEndMonth: 10,
     weeklyCapacityHours: 30,
     prospectingHoursWeek: 5,
-    lockMinutes: 30,
+    lockMinutes: 240,
     cadence: {
       'Estratégica': { contact: 14, tech: 45 },
       'Chave': { contact: 30, tech: 90 },
@@ -50,8 +50,68 @@ export function normalizeDb(db) {
   db.settings.github = { ...ds.github, ...(db.settings.github || {}) };
   db.settings.cadence = { ...ds.cadence, ...(db.settings.cadence || {}) };
   db.weekReviews = db.weekReviews || {};
+  db.meta.deleted = db.meta.deleted || {};
+  // Bloqueio automático: o padrão antigo (30 min) passa para 4 h uma única vez.
+  if (!db.meta.lockV2) {
+    if (!db.settings.lockMinutes || db.settings.lockMinutes <= 30) db.settings.lockMinutes = 240;
+    db.meta.lockV2 = true;
+  }
   COLLECTIONS.forEach((c) => (db[c] = Array.isArray(db[c]) ? db[c] : []));
   return db;
+}
+
+// ---------- Mesclagem registro a registro (várias abas / dispositivos) ----------
+// Cada registro vale pela data de alteração (updatedAt); exclusões ficam em meta.deleted (id → data).
+// Mescla `other` dentro de `target` (no lugar, para não quebrar referências abertas).
+// Retorna { changedTarget, changedOther }: se o alvo mudou e se o resultado tem algo que `other` não tinha.
+export function mergeInto(target, other) {
+  other = normalizeDb(other);
+  let changedTarget = false;
+  let changedOther = false;
+  const del = { ...(target.meta.deleted || {}) };
+  for (const [id, at] of Object.entries(other.meta.deleted || {})) if (!del[id] || at > del[id]) del[id] = at;
+  for (const id of Object.keys(target.meta.deleted || {})) if (!other.meta.deleted?.[id]) changedOther = true;
+  const dead = (r) => del[r.id] && del[r.id] >= (r.updatedAt || '');
+  for (const c of COLLECTIONS) {
+    const map = new Map();
+    target[c].forEach((r) => map.set(r.id, r));
+    const otherIds = new Set();
+    for (const r of other[c]) {
+      otherIds.add(r.id);
+      const cur = map.get(r.id);
+      if (!cur) { if (!dead(r)) { map.set(r.id, r); changedTarget = true; } }
+      else if ((r.updatedAt || '') > (cur.updatedAt || '')) { map.set(r.id, r); changedTarget = true; }
+      else if ((cur.updatedAt || '') > (r.updatedAt || '')) changedOther = true;
+    }
+    const out = [];
+    for (const r of map.values()) {
+      if (dead(r)) { if (target[c].includes(r)) changedTarget = true; continue; }
+      if (!otherIds.has(r.id)) changedOther = true;
+      out.push(r);
+    }
+    target[c] = out;
+  }
+  target.meta.deleted = del;
+  // Configurações: vale a versão alterada por último.
+  const sa = target.meta.settingsAt || '';
+  const sb = other.meta.settingsAt || '';
+  if (sb > sa) {
+    const keepToken = target.settings.github?.token;
+    target.settings = { ...other.settings, github: { ...other.settings.github, token: other.settings.github?.token || keepToken } };
+    target.meta.settingsAt = sb;
+    changedTarget = true;
+  } else if (sa > sb) changedOther = true;
+  // Revisões semanais: por semana, vale a mais recente.
+  for (const [k, v] of Object.entries(other.weekReviews || {})) {
+    const cur = target.weekReviews[k];
+    if (!cur || (v.at || '') > (cur.at || '')) { target.weekReviews[k] = v; changedTarget = true; }
+    else if ((cur.at || '') > (v.at || '')) changedOther = true;
+  }
+  for (const k of Object.keys(target.weekReviews)) if (!other.weekReviews?.[k]) changedOther = true;
+  const ua = target.meta.updatedAt || '';
+  const ub = other.meta.updatedAt || '';
+  if (ub > ua) target.meta.updatedAt = ub;
+  return { changedTarget, changedOther };
 }
 
 // ---------- Cofre ----------
@@ -79,20 +139,45 @@ function setSession(keyCtx) {
   store.keyCtx = keyCtx;
   sessionStorage.setItem(SS_KEY, JSON.stringify({ ...keyCtx, at: Date.now() }));
 }
-export function lock() {
+export async function lock() {
+  await flush();
   sessionStorage.removeItem(SS_KEY);
   store.db = null;
   store.keyCtx = null;
 }
+// Bloqueio leve (inatividade): grava tudo e esquece a sessão, mas mantém a tela e formulários abertos.
+export async function softLock() {
+  await flush();
+  sessionStorage.removeItem(SS_KEY);
+  store.locked = true;
+}
+export async function softUnlock(password) {
+  const v = localVault() || (await remoteVault());
+  let res;
+  try {
+    res = await decryptWithPassword(v, password);
+  } catch {
+    throw new Error('Senha incorreta');
+  }
+  store.keyCtx = res.keyCtx;
+  setSession(res.keyCtx);
+  store.locked = false;
+  if (store.db && res.data) mergeInto(store.db, res.data);
+  emit();
+  await persistLocal(true);
+  pullIfNewer();
+}
 
-// Escolhe a versão mais recente entre o cofre local e o publicado no site.
+// Abre o cofre local e o publicado no site e mescla os dois (nada se perde se um estiver atrasado).
 async function openBest(candidates, opener) {
   let best = null;
   let lastErr = null;
   for (const v of candidates.filter(Boolean)) {
     try {
       const res = await opener(v);
-      if (!best || (res.data.meta?.updatedAt || '') > (best.data.meta?.updatedAt || '')) best = res;
+      if (!best) best = { ...res, data: normalizeDb(res.data) };
+      else if (res.keyCtx?.salt === best.keyCtx?.salt) mergeInto(best.data, res.data);
+      else if ((res.data.meta?.updatedAt || '') > (best.data.meta?.updatedAt || '')) best = { ...res, data: normalizeDb(res.data) };
     } catch (e) {
       lastErr = e;
     }
@@ -108,6 +193,7 @@ export async function unlock(password) {
   });
   store.db = normalizeDb(best.data);
   setSession(best.keyCtx);
+  store.locked = false;
   await persistLocal();
   pullIfNewer();
   return store.db;
@@ -154,19 +240,56 @@ export function save() {
   touch();
   emit();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => persistLocal(true), 300);
+  saveTimer = setTimeout(() => { saveTimer = null; persistLocal(true); }, 300);
+}
+// Grava imediatamente o que estiver pendente (antes de bloquear ou fechar).
+export async function flush() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; await persistLocal(true); }
+}
+// Uma aba por vez grava o cofre local (Web Locks); antes de gravar, mescla o que outra aba tenha salvo.
+const withLock = (fn) => (navigator.locks?.request ? navigator.locks.request('ams-vault', fn) : fn());
+let lastIv = null; // iv do último cofre que esta aba gravou ou já mesclou
+async function absorbLocal(raw) {
+  if (!raw || !store.db || !store.keyCtx) return false;
+  let v;
+  try { v = JSON.parse(raw); } catch { return false; }
+  if (!v || v.iv === lastIv) return false;
+  try {
+    const data = await decryptWithKey(v, store.keyCtx);
+    const r = mergeInto(store.db, data);
+    lastIv = v.iv;
+    return r;
+  } catch {
+    return false; // outra senha (troca de senha em outra aba): mantém os dados desta aba
+  }
 }
 async function persistLocal(markPending = false) {
   if (!store.db || !store.keyCtx) return;
-  const vault = await encryptVault(store.db, store.keyCtx);
-  localStorage.setItem(LS_VAULT, JSON.stringify(vault));
-  if (markPending) {
-    store.syncState.pendingSince = store.syncState.pendingSince || new Date().toISOString();
-    saveSync();
-    scheduleSync();
-  }
-  return vault;
+  return withLock(async () => {
+    const r = await absorbLocal(localStorage.getItem(LS_VAULT));
+    if (r && r.changedTarget) emit(false, true);
+    const vault = await encryptVault(store.db, store.keyCtx);
+    localStorage.setItem(LS_VAULT, JSON.stringify(vault));
+    lastIv = vault.iv;
+    if (markPending) {
+      store.syncState.pendingSince = store.syncState.pendingSince || new Date().toISOString();
+      saveSync();
+      scheduleSync();
+    }
+    return vault;
+  });
 }
+// Outra aba gravou: mescla na hora e atualiza a tela.
+window.addEventListener('storage', async (e) => {
+  if (e.key === LS_SYNC) {
+    try { store.syncState = JSON.parse(e.newValue || '{}'); } catch {}
+    emit(true);
+    return;
+  }
+  if (e.key !== LS_VAULT || !store.db || store.locked) return;
+  const r = await absorbLocal(e.newValue);
+  if (r && r.changedTarget) emit(false, true);
+});
 function saveSync() {
   localStorage.setItem(LS_SYNC, JSON.stringify(store.syncState));
 }
@@ -184,8 +307,18 @@ export async function pushNow() {
   store.syncError = null;
   emit(true);
   try {
-    const vault = await persistLocal(false);
-    await gh.pushVault(g, vault);
+    let vault;
+    for (let attempt = 0; ; attempt++) {
+      await absorbRemote(g, true); // traz o que outro dispositivo/aba enviou antes de sobrescrever
+      vault = await persistLocal(false);
+      try {
+        await gh.pushVault(g, vault);
+        break;
+      } catch (e) {
+        if (attempt < 2 && /Conflito|409|422/.test(e.message)) continue;
+        throw e;
+      }
+    }
     store.syncState.pendingSince = null;
     store.syncState.lastPush = new Date().toISOString();
     saveSync();
@@ -198,14 +331,45 @@ export async function pushNow() {
   }
 }
 
-// Ao abrir, verifica se o GitHub tem uma versão mais nova (outro dispositivo).
+let lastRemoteIv = null;
+async function absorbRemote(g, forPush = false) {
+  const v = await gh.pullVault(g);
+  if (!v || v.iv === lastRemoteIv) return false;
+  // Ao enviar depois de trocar a senha, a versão do GitHub ainda usa a senha antiga: esta prevalece.
+  if (forPush && v.kdf?.salt !== store.keyCtx.salt) return false;
+  try {
+    const data = await decryptWithKey(v, store.keyCtx);
+    const r = mergeInto(store.db, data);
+    lastRemoteIv = v.iv;
+    if (r.changedTarget) emit(false, true);
+    return r;
+  } catch {
+    throw new Error('A versão do GitHub usa outra senha. Entre com ela ou envie esta versão.');
+  }
+}
+
+// Ao abrir (e ao voltar para a aba), traz do GitHub o que outro dispositivo enviou, mesclando registro a registro.
+// force = substituir tudo pela versão do GitHub (botão em Configurações).
 export async function pullIfNewer(force = false) {
   const g = store.db?.settings?.github;
   if (!gh.configured(g)) return false;
+  if (!force) {
+    try {
+      const r = await absorbRemote(g);
+      if (!r) return false;
+      await persistLocal(r.changedOther);
+      store.syncState.lastPull = new Date().toISOString();
+      saveSync();
+      return r.changedTarget;
+    } catch (e) {
+      store.syncError = e.message;
+      emit(true);
+      return false;
+    }
+  }
   try {
     const v = await gh.pullVault(g);
     if (!v) return false;
-    if (!force && (v.updatedAt || '') <= (store.db.meta.updatedAt || '')) return false;
     let data;
     try {
       data = await decryptWithKey(v, store.keyCtx);
@@ -215,6 +379,8 @@ export async function pullIfNewer(force = false) {
       return false;
     }
     store.db = normalizeDb(data);
+    lastRemoteIv = v.iv;
+    lastIv = localVault()?.iv || null; // substituição explícita: não mescla de volta a cópia local
     await persistLocal(false);
     store.syncState.pendingSince = null;
     store.syncState.lastPull = new Date().toISOString();
@@ -233,8 +399,8 @@ export function subscribe(fn) {
   store.listeners.add(fn);
   return () => store.listeners.delete(fn);
 }
-function emit(statusOnly = false) {
-  store.listeners.forEach((fn) => fn(statusOnly));
+function emit(statusOnly = false, external = false) {
+  store.listeners.forEach((fn) => fn(statusOnly, external));
 }
 
 // ---------- CRUD ----------
@@ -262,21 +428,26 @@ export function patch(c, id, changes) {
   return upsert(c, { ...r, ...changes });
 }
 export function remove(c, id) {
-  store.db[c] = store.db[c].filter((r) => r.id !== id);
+  const now = new Date().toISOString();
+  const del = (store.db.meta.deleted = store.db.meta.deleted || {});
+  const bury = (r) => (del[r.id] = now);
+  const touchRec = (r, k) => { r[k] = ''; r.updatedAt = now; };
+  store.db[c] = store.db[c].filter((r) => (r.id === id ? (bury(r), false) : true));
   if (c === 'accounts') {
     COLLECTIONS.forEach((k) => {
-      if (!['accounts', 'plans', 'quotas'].includes(k)) store.db[k] = store.db[k].filter((r) => r.accountId !== id);
+      if (!['accounts', 'plans', 'quotas'].includes(k)) store.db[k] = store.db[k].filter((r) => (r.accountId === id ? (bury(r), false) : true));
     });
-    store.db.accounts.forEach((a) => a.parentId === id && (a.parentId = ''));
+    store.db.accounts.forEach((a) => a.parentId === id && touchRec(a, 'parentId'));
   }
   if (c === 'units') {
-    store.db.units.forEach((u) => u.parentUnitId === id && (u.parentUnitId = ''));
-    ['contacts', 'licenses', 'prospects', 'interactions', 'techActivities', 'techPool', 'trainings', 'engagements'].forEach((k) => store.db[k].forEach((r) => r.unitId === id && (r.unitId = '')));
+    store.db.units.forEach((u) => u.parentUnitId === id && touchRec(u, 'parentUnitId'));
+    ['contacts', 'licenses', 'prospects', 'interactions', 'techActivities', 'techPool', 'trainings', 'engagements'].forEach((k) => store.db[k].forEach((r) => r.unitId === id && touchRec(r, 'unitId')));
   }
   save();
 }
 export function setSettings(changes) {
   store.db.settings = { ...store.db.settings, ...changes };
+  store.db.meta.settingsAt = new Date().toISOString();
   save();
 }
 
@@ -290,17 +461,26 @@ export function importJson(obj, mode = 'merge') {
   const incoming = normalizeDb(obj);
   if (mode === 'replace') {
     const keepGh = store.db.settings.github;
+    const now = new Date().toISOString();
+    const keep = new Set(COLLECTIONS.flatMap((c) => incoming[c].map((r) => r.id)));
+    const deleted = { ...(store.db.meta.deleted || {}), ...(incoming.meta.deleted || {}) };
+    COLLECTIONS.forEach((c) => store.db[c].forEach((r) => !keep.has(r.id) && (deleted[r.id] = now)));
+    COLLECTIONS.forEach((c) => incoming[c].forEach((r) => (r.updatedAt = now)));
+    incoming.meta.deleted = deleted;
+    incoming.meta.settingsAt = now;
     store.db = incoming;
     if (!incoming.settings.github.token) store.db.settings.github = keepGh;
+    lastIv = localVault()?.iv || null;
   } else {
     COLLECTIONS.forEach((c) => {
       for (const rec of incoming[c]) {
         const i = store.db[c].findIndex((r) => r.id === rec.id);
-        if (i >= 0) store.db[c][i] = { ...store.db[c][i], ...rec };
-        else store.db[c].push(rec);
+        const stamped = { ...rec, updatedAt: new Date().toISOString() };
+        if (i >= 0) store.db[c][i] = { ...store.db[c][i], ...stamped };
+        else store.db[c].push(stamped);
       }
     });
-    if (obj.weekReviews) Object.assign(store.db.weekReviews, obj.weekReviews);
+    if (obj.weekReviews) Object.entries(obj.weekReviews).forEach(([k, v]) => (store.db.weekReviews[k] = { ...v, at: new Date().toISOString() }));
   }
   save();
 }

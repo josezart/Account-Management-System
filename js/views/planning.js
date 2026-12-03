@@ -1,5 +1,5 @@
 import { store, upsert } from '../store.js';
-import { openForm, table } from '../ui.js';
+import { openForm, table, quotaLevel } from '../ui.js';
 import { quotaSummary, quotaFor } from '../engine.js';
 import { engagementCols } from './accounts.js';
 import { inRange } from '../util.js';
@@ -125,11 +125,11 @@ export default function planningView({ params }) {
 }
 
 // ---------- Meta (USD NTA) ----------
-function bar(label, done, target) {
+function bar(label, done, target, kind) {
   const pct = target ? Math.round(((done || 0) / target) * 100) : null;
   return h('div', { class: 'quota-row' },
     h('div', { class: 'quota-label' }, h('b', null, label), h('small', { class: 'muted' }, target ? `${fmt.usdFull(done || 0)} de ${fmt.usdFull(target)}` : 'meta não definida')),
-    h('div', { class: 'progress big' + (pct >= 100 ? ' done' : '') }, h('i', { style: { width: Math.min(100, pct || 0) + '%' } }), h('span', null, pct != null ? pct + '%' : '—')));
+    h('div', { class: 'progress big ' + quotaLevel(kind, pct) }, h('i', { style: { width: Math.min(100, pct || 0) + '%' } }), h('span', null, pct != null ? pct + '%' : '—')));
 }
 function quotaBlock(key, level, cur) {
   const qKey = level === 'month' ? cur.quarter && monthQuarter(key) : key;
@@ -140,9 +140,9 @@ function quotaBlock(key, level, cur) {
   const quarters = level === 'year' ? [1, 2, 3, 4].map((i) => `${key}-T${i}`) : [];
   return section(`Atingimento da meta · ${periodLabel(qKey)}${q?.derived ? ' (soma dos trimestres)' : ''}`, h('div', { class: 'card-actions' }, h('small', { class: 'muted' }, 'USD NTA · edição manual'), btn('Editar meta', edit, 'small')),
     h('div', { class: 'quota' },
-      bar('Renewals', q?.rrDone, q?.rrTarget),
-      bar('New Business', q?.nbDone, q?.nbTarget),
-      bar('Total Business', tbD, tbT)),
+      bar('Renewals', q?.rrDone, q?.rrTarget, 'rr'),
+      bar('New Business', q?.nbDone, q?.nbTarget, 'nb'),
+      bar('Total Business', tbD, tbT, 'total')),
     h('small', { class: 'muted block' }, `Referência: MRP do período ${fmt.usdFull(mrp)} · vendas importadas: RR ${fmt.usdFull(ref.rr)}, NB ${fmt.usdFull(ref.nb)}${q?.notes ? ' · ' + q.notes : ''}`),
     quarters.length ? table(quarters.map((qq) => ({ qq, q: quotaFor(qq) })), [
       { label: 'Trimestre', render: (r) => h('b', null, periodLabel(r.qq)) },

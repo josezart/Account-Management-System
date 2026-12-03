@@ -58,7 +58,14 @@ O backup nunca contém o token do GitHub.
 
 - AES-256-GCM com chave derivada da senha (PBKDF2-SHA256, 310 mil iterações). Sem a senha, o `vault.json` é ilegível.
 - **A senha não pode ser recuperada.** Guarde-a num gerenciador de senhas e mantenha um backup exportado.
-- Bloqueio automático após 30 min sem uso (ajustável).
+- Bloqueio automático após 4 h sem uso (ajustável em Configurações → Segurança; 0 = nunca). O bloqueio grava tudo e cobre a tela: formulários abertos continuam com o que foi digitado e, com a senha, você segue de onde parou.
+
+## Várias abas e dispositivos
+
+- Cada registro guarda a data da última alteração; ao salvar, a aba mescla registro a registro o que outras abas gravaram (vale a alteração mais recente de cada registro, e exclusões ficam marcadas para não “voltarem”).
+- Outra aba salvou? A tela atual se atualiza sozinha (se você estiver digitando num campo da página, espera você sair dele).
+- Antes de enviar ao GitHub, o app baixa e mescla a versão de lá; ao voltar para a aba, traz o que outro dispositivo enviou.
+- “Baixar versão do GitHub” (Configurações) continua substituindo tudo pela versão de lá.
 - O site tem `noindex`, mas o endereço é público — a proteção real é a criptografia.
 
 ## Linha de comando (opcional)

@@ -110,7 +110,7 @@ function shell() {
     h('aside', { class: 'side' },
       h('div', { class: 'brand' }, h('span', { class: 'logo' }, 'AMS'), h('div', null, h('b', null, 'Account Management'), h('small', null, S.store.db.settings.userName || ''))),
       navEl,
-      h('div', { class: 'side-foot' }, syncEl, h('button', { class: 'btn ghost small', onclick: () => { S.lock(); showLogin(); } }, '🔒 Bloquear')),
+      h('div', { class: 'side-foot' }, syncEl, h('button', { class: 'btn ghost small', onclick: async () => { await S.lock(); document.querySelectorAll('.modal-back').forEach((m) => m.remove()); showLogin(); } }, '🔒 Bloquear')),
     ),
     h('div', { class: 'content' },
       h('header', { class: 'top' },
@@ -272,9 +272,23 @@ export function render() {
   if (r.sameView) window.scrollTo(0, y);
   document.body.classList.remove('nav-open');
 }
-function scheduleRender(statusOnly) {
+// Mudança vinda de outra aba/dispositivo: se você estiver digitando num campo da página, espera sair dele.
+let waitingBlur = false;
+function editingInMain() {
+  const a = document.activeElement;
+  return !!(a && mainEl && mainEl.contains(a) && (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) || a.isContentEditable));
+}
+function scheduleRender(statusOnly, external) {
   updateSync();
-  if (statusOnly || scheduled) return;
+  if (statusOnly) return;
+  if (external && editingInMain()) {
+    if (!waitingBlur) {
+      waitingBlur = true;
+      document.activeElement.addEventListener('blur', () => { waitingBlur = false; setTimeout(() => scheduleRender(false, true), 50); }, { once: true });
+    }
+    return;
+  }
+  if (scheduled) return;
   scheduled = true;
   queueMicrotask(() => {
     scheduled = false;
@@ -292,21 +306,53 @@ function startApp() {
     S.subscribe(scheduleRender);
     window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
     setupAutoLock();
+    // Ao voltar para a aba, traz o que outro dispositivo enviou ao GitHub.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && S.store.db && !S.store.locked) S.pullIfNewer();
+      if (document.visibilityState === 'hidden' && S.store.db) S.flush();
+    });
   }
   render();
 }
 
+// Bloqueio por inatividade: grava tudo, cobre a tela e pede a senha.
+// A tela e qualquer formulário aberto (ex.: log de uma tarefa) continuam por baixo, com o que foi digitado.
 function setupAutoLock() {
   let last = Date.now();
-  ['mousemove', 'keydown', 'click', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => (last = Date.now()), { passive: true }));
+  ['mousemove', 'keydown', 'click', 'touchstart', 'scroll', 'input'].forEach((ev) => document.addEventListener(ev, () => (last = Date.now()), { passive: true, capture: true }));
   setInterval(() => {
-    const mins = S.store.db?.settings?.lockMinutes || 30;
-    if (S.store.db && Date.now() - last > mins * 60000) {
-      S.lock();
-      showLogin();
-      toast('Sessão bloqueada por inatividade', 'warn');
-    }
+    const mins = Number(S.store.db?.settings?.lockMinutes ?? 240);
+    if (!mins || !S.store.db || S.store.locked) return; // 0 = nunca bloquear
+    if (Date.now() - last > mins * 60000) showLockOverlay();
   }, 30000);
+}
+async function showLockOverlay() {
+  if (document.querySelector('.lock-back')) return;
+  await S.softLock();
+  const msg = h('div', { class: 'login-msg' });
+  const pwd = h('input', { type: 'password', placeholder: 'Senha', autocomplete: 'current-password' });
+  const submit = h('button', { class: 'btn primary block', type: 'submit' }, 'Desbloquear');
+  const back = h('div', { class: 'lock-back' },
+    h('form', { class: 'login-card', onsubmit: async (e) => {
+      e.preventDefault();
+      msg.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Abrindo…';
+      try {
+        await S.softUnlock(pwd.value);
+        back.remove();
+        toast('Desbloqueado — o que estava aberto continua aqui');
+      } catch (err) {
+        msg.textContent = err.message;
+        submit.disabled = false;
+        submit.textContent = 'Desbloquear';
+      }
+    } },
+      h('div', { class: 'brand big' }, h('span', { class: 'logo' }, 'AMS'), h('div', null, h('b', null, 'Sessão bloqueada'), h('small', null, 'por inatividade'))),
+      h('p', { class: 'muted' }, 'Tudo o que já estava salvo foi gravado. Formulários abertos continuam por baixo, com o que você digitou — entre com a senha para continuar de onde parou.'),
+      pwd, submit, msg));
+  document.body.append(back);
+  setTimeout(() => pwd.focus(), 30);
 }
 
 (async function boot() {

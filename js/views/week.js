@@ -46,7 +46,17 @@ export default function weekView({ params }) {
   };
   qTitle.addEventListener('keydown', (e) => e.key === 'Enter' && quickAdd());
 
-  const taskCard = (t, isCarry) => h('div', { class: 'task' + (t.status === 'Feito' ? ' done' : ''), onclick: () => openForm('tasks', t) },
+  // Mover tarefa entre colunas (botões e arrastar com o mouse)
+  const moveTask = (t, st, isCarry) => {
+    if ((t.status || 'A fazer') === st) return;
+    patch('tasks', t.id, { status: st, doneAt: st === 'Feito' ? today() : null, ...(isCarry ? { week: ws } : {}) });
+  };
+  const taskCard = (t, isCarry) => h('div', {
+    class: 'task' + (t.status === 'Feito' ? ' done' : ''), draggable: 'true', 'data-id': t.id,
+    onclick: () => openForm('tasks', t),
+    ondragstart: (e) => { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; e.currentTarget.classList.add('dragging'); document.body.classList.add('task-dragging'); },
+    ondragend: (e) => { e.currentTarget.classList.remove('dragging'); document.body.classList.remove('task-dragging'); document.querySelectorAll('.col.drop-over').forEach((c) => c.classList.remove('drop-over')); },
+  },
     h('div', { class: 'task-top' },
       h('input', { type: 'checkbox', checked: t.status === 'Feito', onclick: (e) => e.stopPropagation(), onchange: (e) => patch('tasks', t.id, { status: e.target.checked ? 'Feito' : 'A fazer', doneAt: e.target.checked ? today() : null }) }),
       h('b', null, t.title)),
@@ -58,19 +68,29 @@ export default function weekView({ params }) {
       t.estMin ? h('small', { class: 'muted' }, `${Math.round(t.estMin / 6) / 10} h`) : null,
       isCarry ? badge('da semana ' + fmt.dateShort(t.week), 'warn') : null,
     ),
-    h('div', { class: 'task-actions' }, ENUMS.taskStatus.filter((s) => s !== t.status && s !== 'Feito').map((s) => h('button', { class: 'btn tiny ghost', onclick: (e) => { e.stopPropagation(); patch('tasks', t.id, { status: s, ...(isCarry && s !== 'Feito' ? { week: ws } : {}) }); } }, '→ ' + s)),
+    h('div', { class: 'task-actions' }, ENUMS.taskStatus.filter((s) => s !== t.status && s !== 'Feito').map((s) => h('button', { class: 'btn tiny ghost', onclick: (e) => { e.stopPropagation(); moveTask(t, s, isCarry); } }, '→ ' + s)),
       isCarry ? h('button', { class: 'btn tiny', onclick: (e) => { e.stopPropagation(); patch('tasks', t.id, { week: ws }); } }, 'trazer p/ esta semana') : null),
   );
   const prioRank = { Alta: 0, Média: 1, Baixa: 2 };
   const columns = ENUMS.taskStatus.map((st) => {
     const list = allT.filter((t) => (t.status || 'A fazer') === st).sort((a, b) => (prioRank[a.priority] ?? 3) - (prioRank[b.priority] ?? 3) || (a.due || 'z').localeCompare(b.due || 'z'));
-    return h('div', { class: 'col' }, h('div', { class: 'col-head' }, st, h('span', { class: 'count' }, list.length)), list.map((t) => taskCard(t, carry.includes(t))));
+    return h('div', {
+      class: 'col', 'data-status': st,
+      ondragover: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; e.currentTarget.classList.add('drop-over'); },
+      ondragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-over'); },
+      ondrop: (e) => {
+        e.preventDefault();
+        e.currentTarget.classList.remove('drop-over');
+        const t = allT.find((x) => x.id === e.dataTransfer.getData('text/plain'));
+        if (t) moveTask(t, st, carry.includes(t));
+      },
+    }, h('div', { class: 'col-head' }, st, h('span', { class: 'count' }, list.length)), list.map((t) => taskCard(t, carry.includes(t))));
   });
 
   // Revisão semanal
   const rev = db.weekReviews[ws] || { items: {}, notes: '' };
   const setRev = (changes) => {
-    db.weekReviews[ws] = { ...rev, ...changes };
+    db.weekReviews[ws] = { ...rev, ...changes, at: new Date().toISOString() };
     save();
   };
   const review = section('Revisão semanal', h('small', { class: 'muted' }, 'sexta de manhã · 30–45 min'),

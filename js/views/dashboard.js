@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { h, kpi, section, healthBadge, badge, chart, link, dueBadge, openForm } from '../ui.js';
+import { h, kpi, section, healthBadge, badge, chart, link, dueBadge, openForm, quotaLevel } from '../ui.js';
 import { accountStats, suggestions, accName, accPath, dataGaps, periodMetrics, quotaSummary, quotaFor, quarterKey, isOpenPre, shiftQuarter } from '../engine.js';
 import { fmt, today, addDays, addMonths, daysBetween, currentPeriods, periodBounds, periodLabel, weekStart, monthLabel } from '../util.js';
 import { go } from '../main.js';
@@ -8,18 +8,18 @@ import { SALES_CATEGORIES, ENUMS } from '../schema.js';
 function quotaCard(period) {
   const { q } = quotaSummary(period);
   const pct = (d, t) => (t ? Math.round(((Number(d) || 0) / t) * 100) : null);
-  const row = (label, d, t) => {
+  const row = (label, d, t, kind) => {
     const p = pct(d, t);
     return h('div', { class: 'quota-row compact' },
       h('div', { class: 'quota-label' }, h('b', null, label), h('small', { class: 'muted' }, t ? `${fmt.usd(d || 0)} / ${fmt.usd(t)}` : 'sem meta')),
-      h('div', { class: 'progress big' + (p >= 100 ? ' done' : '') }, h('i', { style: { width: Math.min(100, p || 0) + '%' } }), h('span', null, p != null ? p + '%' : '—')));
+      h('div', { class: 'progress big ' + quotaLevel(kind, p) }, h('i', { style: { width: Math.min(100, p || 0) + '%' } }), h('span', null, p != null ? p + '%' : '—')));
   };
   const edit = () => openForm('quotas', quotaFor(period) || { period }, { title: `Meta ${periodLabel(period)} (USD NTA)` });
   return section(`Meta ${periodLabel(period)}`, h('button', { class: 'btn small ghost', onclick: edit }, 'Atualizar'),
     h('div', { class: 'quota' },
-      row('Renewals', q?.rrDone, q?.rrTarget),
-      row('New Business', q?.nbDone, q?.nbTarget),
-      row('Total', (Number(q?.rrDone) || 0) + (Number(q?.nbDone) || 0), (Number(q?.rrTarget) || 0) + (Number(q?.nbTarget) || 0))));
+      row('Renewals', q?.rrDone, q?.rrTarget, 'rr'),
+      row('New Business', q?.nbDone, q?.nbTarget, 'nb'),
+      row('Total', (Number(q?.rrDone) || 0) + (Number(q?.nbDone) || 0), (Number(q?.rrTarget) || 0) + (Number(q?.nbTarget) || 0), 'total')));
 }
 
 export default function dashboard() {
